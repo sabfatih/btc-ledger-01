@@ -21,7 +21,8 @@
 //     each buy is big enough to matter after the 0.3% fee while no single
 //     asset can sink the book.
 //   - SELL 100% when the fast EMA falls back below the slow EMA (trend over)
-//     or when the close drops 1% below the entry close (stop-loss).
+//     or when the close drops 1% below the entry price — the open at which
+//     the buy filled, not the close the signal was decided on (stop-loss).
 //   - Nothing is traded before 98 candles: the slow EMA needs a full day to
 //     mean anything, and the first day of a 3-day window is where most
 //     false signals live. A bot that does nothing while unsure beats a bot
@@ -53,7 +54,7 @@ interface AssetView {
   slow: number; // slow EMA of the close, seeded with the first close
   held: boolean; // whether a buy of this asset has filled and not yet sold
   pending: { side: 'buy' | 'sell'; t: number } | null; // order decided on the last line
-  entry: number; // close at which the current position was entered (0: none)
+  entry: number; // price at which the current position was entered: the open at which the buy filled (0: none)
 }
 
 const views = new Map<string, AssetView>();
@@ -112,8 +113,15 @@ function decide(line: string): object {
   const tt = t as number;
   // The order decided on this asset's previous line filled at this candle's
   // open only when this is the very next step; otherwise it was rejected.
+  // A buy that filled is measured from the price actually paid — this
+  // candle's open — not from the close the signal was decided on, so the
+  // stop-loss below tracks the loss the position really carries. The open
+  // was already validated above as a U64 decimal string, so Number(open)
+  // is a finite positive price here, the same float conversion used for
+  // the close everywhere else.
   if (v.pending !== null && tt === v.pending.t + STEP_MS) {
     v.held = v.pending.side === 'buy';
+    if (v.pending.side === 'buy') v.entry = Number(open);
   }
   v.pending = null;
 
@@ -135,10 +143,11 @@ function decide(line: string): object {
   if (v.closes.length < WARMUP) return HOLD;
 
   if (v.held) {
-    // Stop-loss first: a 1% fall from the entry close ends the trade
-    // before a slow trend can turn into a drawdown. The score multiplies
-    // the final BTC by (1 - worst drawdown), so cutting a loser early is
-    // worth more than riding it back.
+    // Stop-loss first: a 1% fall from the entry price (the open the buy
+    // filled at) ends the trade before a slow trend can turn into a
+    // drawdown. The score multiplies the final BTC by (1 - worst
+    // drawdown), so cutting a loser early is worth more than riding it
+    // back.
     if (v.entry > 0 && k < v.entry * (1 - STOP_LOSS)) {
       v.pending = { side: 'sell', t: tt };
       v.entry = 0;

@@ -34,8 +34,13 @@ can sink the book.
 
 **Exit — sell 100% when either holds:**
 
-1. The close falls 1% below the entry close (stop-loss). A 1% fall from
-   entry ends the trade before a slow trend can turn into a drawdown.
+1. The close falls 1% below the entry price (stop-loss). The entry price
+   is the open at which the buy filled, not the close the signal was
+   decided on: a fill happens at the next candle's open, so measuring from
+   the signal close would misstate the loss the position really carries
+   whenever the open gaps from that close. A 1% fall from the price
+   actually paid ends the trade before a slow trend can turn into a
+   drawdown.
 2. The fast EMA falls back below the slow EMA (trend over).
 
 **Otherwise hold.** No other trades are ever made.
@@ -51,7 +56,12 @@ can sink the book.
   costs score even if the price later recovers, because the worst
   drawdown is measured against the running peak. The 1% stop-loss and the
   trend exit exist to keep the equity curve shallow.
-- **The final window is unknown.** It is recorded after entries close
+- **The stop measures what was paid.** The entry price is the fill open,
+  not the signal close (see the exit rule above). On the practice window
+  the opens track the signal closes closely, so this changes no trade
+  there — it is a correctness fix for the final window, where an
+  open-to-close gap could otherwise make the stop fire on a loss the bot
+  never carried, or miss a real 1% loss from the price actually paid.
   (2026-12-11 → 2026-12-14), so nothing is fitted to it. The parameters
   were chosen on the practice window (2026-12-01 → 2026-12-04) and then
   checked for robustness on three transformed copies of it: the price
